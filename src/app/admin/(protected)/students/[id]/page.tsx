@@ -71,6 +71,7 @@ export default async function StudentDetailPage({
       }))}
       qrDataUrl={qrDataUrl}
       canEdit={hasPermission(admin, "create_student")}
+      canIssuePermit={hasPermission(admin, "issue_permit")}
       backHref={backHref}
     />
   );

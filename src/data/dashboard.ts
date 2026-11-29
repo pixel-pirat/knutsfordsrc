@@ -12,7 +12,6 @@ export const dashboardNav: DashboardNavEntry[] = [
   { label: "Overview", href: "/dashboard", icon: "dashboard" },
   { label: "Digital ID", href: "/dashboard/id", icon: "id" },
   { label: "Permits", href: "/dashboard/permits", icon: "briefcase" },
-  { label: "Dues", href: "/dashboard/dues", icon: "wallet" },
   { label: "My Hall", href: "/dashboard/hall", icon: "hall" },
   { label: "Sports", href: "/dashboard/sports", icon: "trophy" },
   {
@@ -47,13 +46,3 @@ export const dashboardNav: DashboardNavEntry[] = [
   { label: "SRC Complaints", href: "/dashboard/complaints", icon: "flag" },
   { label: "Settings", href: "/dashboard/settings", icon: "gear" },
 ];
-
-export const dues = {
-  amount: "GHS 100.00",
-  status: "Outstanding",
-  term: "Summer JA26",
-  deadline: "24th August 2026",
-  total: "GHS 100.00",
-  paid: "GHS 0.00",
-  balance: "GHS 100.00",
-};

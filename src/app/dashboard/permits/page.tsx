@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { getCurrentStudent, getStudentWithPermits } from "@/db/queries";
 import { getPermitStatus, permitStatusBadge, formatCurrency } from "@/lib/permits";
 
@@ -46,6 +47,7 @@ export default async function StudentPermitsPage() {
                   <th className="px-5 py-3.5 font-bold">Issued</th>
                   <th className="px-5 py-3.5 font-bold">Expires</th>
                   <th className="px-5 py-3.5 font-bold">Status</th>
+                  <th className="px-5 py-3.5 font-bold">Receipt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/5 dark:divide-white/10">
@@ -77,6 +79,15 @@ export default async function StudentPermitsPage() {
                         >
                           {status}
                         </span>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <a
+                          href={`/api/permits/${permit.id}/receipt`}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold-dark hover:underline dark:text-gold-light"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download
+                        </a>
                       </td>
                     </tr>
                   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   Dialog,
   DialogContent,
@@ -62,11 +63,13 @@ export function PermitDialog({
   open,
   onOpenChange,
   onSuccess,
+  preselectedStudent,
 }: {
   permitId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  preselectedStudent?: StudentResult;
 }) {
   const mode = permitId ? "view" : "create";
 
@@ -130,7 +133,7 @@ export function PermitDialog({
       } else {
         setQuery("");
         setResults([]);
-        setSelected(null);
+        setSelected(preselectedStudent ?? null);
         setAmount("");
         setPaymentMethod("");
         setCreated(null);
@@ -264,7 +267,7 @@ export function PermitDialog({
   }
 
   function resetCreateForm() {
-    setSelected(null);
+    setSelected(preselectedStudent ?? null);
     setQuery("");
     setAmount("");
     setPaymentMethod("");
@@ -699,6 +702,12 @@ export function PermitDialog({
                       {detail.student.firstName} {detail.student.lastName} &middot;{" "}
                       {detail.student.indexNumber}
                     </p>
+                    <Link
+                      href={`/admin/students/${detail.student.id}`}
+                      className="text-xs font-semibold text-gold-dark hover:underline dark:text-gold-light"
+                    >
+                      View student record
+                    </Link>
                   </div>
                   <Badge variant="outline" className={`capitalize ${permitStatusBadge[getPermitStatus(detail)]}`}>
                     {getPermitStatus(detail)}

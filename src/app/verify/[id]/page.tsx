@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { getStudentPublicSnapshot } from "@/db/queries";
 import { getPermitStatus, permitStatusBadge } from "@/lib/permits";
-import { dues } from "@/data/dashboard";
 import { UserAvatar } from "@/components/UserAvatar";
+
+function formatDate(value: Date | string | null) {
+  if (!value) return "—";
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export const metadata: Metadata = {
   title: "Student ID Verification | Knutsford University",
@@ -94,14 +102,10 @@ export default async function VerifyStudentPage({
                 )}
               </dd>
             </div>
-            <div>
-              <dt className="text-xs text-neutral-400 dark:text-neutral-500">Dues Balance</dt>
-              <dd className="font-semibold text-ink dark:text-neutral-100">{dues.balance}</dd>
-            </div>
             <div className="col-span-2">
-              <dt className="text-xs text-neutral-400 dark:text-neutral-500">Outstanding</dt>
+              <dt className="text-xs text-neutral-400 dark:text-neutral-500">Permit Valid Until</dt>
               <dd className="text-neutral-700 dark:text-neutral-300">
-                {dues.balance === "GHS 0.00" ? "None" : `${dues.balance} (${dues.term})`}
+                {latestPermit ? formatDate(latestPermit.expiresAt) : "—"}
               </dd>
             </div>
           </dl>

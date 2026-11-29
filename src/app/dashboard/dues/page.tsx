@@ -1,5 +1,5 @@
-import { DuesOverview } from "@/components/dashboard/DuesOverview";
+import { redirect } from "next/navigation";
 
 export default function DuesPage() {
-  return <DuesOverview />;
+  redirect("/dashboard/permits");
 }

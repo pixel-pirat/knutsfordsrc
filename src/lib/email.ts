@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { formatCurrency } from "./permits";
+import { getAppUrl } from "./url";
 
 const FROM_ADDRESS = process.env.RESEND_FROM_EMAIL ?? "Knutsford SRC <onboarding@resend.dev>";
 
@@ -131,7 +132,11 @@ export async function sendPermitEmail({
           <tr><td style="padding: 6px 0; color: #666;">Date Issued</td><td style="padding: 6px 0; font-weight: 600;">${issuedDate}</td></tr>
           <tr><td style="padding: 6px 0; color: #666;">Expires</td><td style="padding: 6px 0; font-weight: 600;">${expiryDate}</td></tr>
         </table>
-        <p>Please keep this email as your receipt. Your physical card can be collected from the SRC office.</p>
+        <p>
+          <a href="${getAppUrl()}/dashboard/permits" style="display: inline-block; background: #14120c; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 600;">Download Receipt (PDF)</a>
+        </p>
+        <p style="color: #888; font-size: 13px;">Log in to the Student Hub and click Download next to this permit to get your PDF receipt.</p>
+        <p>Your physical card can be collected from the SRC office.</p>
         <p style="color: #888; font-size: 12px; margin-top: 24px;">Knutsford University SRC</p>
       </div>
     `,

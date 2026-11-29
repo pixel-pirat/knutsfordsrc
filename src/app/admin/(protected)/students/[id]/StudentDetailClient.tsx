@@ -51,12 +51,14 @@ export function StudentDetailClient({
   permits,
   qrDataUrl,
   canEdit,
+  canIssuePermit,
   backHref = "/admin/students",
 }: {
   student: StudentDetail;
   permits: PermitRow[];
   qrDataUrl: string;
   canEdit: boolean;
+  canIssuePermit: boolean;
   backHref?: string;
 }) {
   const router = useRouter();
@@ -75,6 +77,11 @@ export function StudentDetailClient({
 
   function openPermit(id: string) {
     setSelectedPermitId(id);
+    setPermitDialogOpen(true);
+  }
+
+  function openIssuePermit() {
+    setSelectedPermitId(null);
     setPermitDialogOpen(true);
   }
 
@@ -148,23 +155,32 @@ export function StudentDetailClient({
             <p className="text-sm text-neutral-500 dark:text-neutral-400">{student.indexNumber}</p>
           </div>
         </div>
-        {canEdit && (
+        {(canEdit || canIssuePermit) && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={handleResendWelcome} disabled={resending}>
-              {resending
-                ? "Sending…"
-                : student.hasPassword
-                  ? "Resend Welcome Email"
-                  : "Activate Account (Set Password)"}
-            </Button>
-            <Button onClick={() => setEditOpen(true)}>Edit Student</Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteStudent}
-              disabled={deleting}
-            >
-              {deleting ? "Deleting…" : confirmingDelete ? "Confirm Delete?" : "Delete Student"}
-            </Button>
+            {canIssuePermit && (
+              <Button variant="outline" onClick={openIssuePermit}>
+                Issue Permit
+              </Button>
+            )}
+            {canEdit && (
+              <>
+                <Button variant="outline" onClick={handleResendWelcome} disabled={resending}>
+                  {resending
+                    ? "Sending…"
+                    : student.hasPassword
+                      ? "Resend Welcome Email"
+                      : "Activate Account (Set Password)"}
+                </Button>
+                <Button onClick={() => setEditOpen(true)}>Edit Student</Button>
+                <Button
+                  variant="destructive"
+                  onClick={handleDeleteStudent}
+                  disabled={deleting}
+                >
+                  {deleting ? "Deleting…" : confirmingDelete ? "Confirm Delete?" : "Delete Student"}
+                </Button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -338,6 +354,16 @@ export function StudentDetailClient({
         open={permitDialogOpen}
         onOpenChange={setPermitDialogOpen}
         onSuccess={() => router.refresh()}
+        preselectedStudent={{
+          id: student.id,
+          indexNumber: student.indexNumber,
+          firstName: student.firstName,
+          lastName: student.lastName,
+          email: student.email,
+          phone: student.phone,
+          program: student.program,
+          level: student.level,
+        }}
       />
     </div>
   );

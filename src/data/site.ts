@@ -56,8 +56,8 @@ export const hubFeatures: HubFeature[] = [
     icon: "book",
   },
   {
-    title: "Dues",
-    description: "Check balances and pay SRC dues in a few taps.",
+    title: "Permits",
+    description: "View your SRC permit status and download receipts anytime.",
     icon: "wallet",
   },
   {
@@ -69,7 +69,7 @@ export const hubFeatures: HubFeature[] = [
 
 export const quickLinks = [
   "Create Account",
-  "Pay Dues",
+  "My Permits",
   "Visit the Market",
   "Tournament of Power",
 ];

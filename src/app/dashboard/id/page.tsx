@@ -3,8 +3,16 @@ import { redirect } from "next/navigation";
 import { getCurrentStudent, getStudentPublicSnapshot } from "@/db/queries";
 import { DigitalIdCard } from "@/components/DigitalIdCard";
 import { getPermitStatus, permitStatusBadge } from "@/lib/permits";
-import { dues } from "@/data/dashboard";
 import { getAppUrl } from "@/lib/url";
+
+function formatDate(value: Date | string | null) {
+  if (!value) return "—";
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export default async function StudentIdPage() {
   const currentStudent = await getCurrentStudent();
@@ -58,8 +66,10 @@ export default async function StudentIdPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-neutral-400 dark:text-neutral-500">Dues Balance</dt>
-              <dd className="mt-1 font-semibold text-ink dark:text-neutral-100">{dues.balance}</dd>
+              <dt className="text-xs text-neutral-400 dark:text-neutral-500">Permit Expires</dt>
+              <dd className="mt-1 font-semibold text-ink dark:text-neutral-100">
+                {latestPermit ? formatDate(latestPermit.expiresAt) : "—"}
+              </dd>
             </div>
           </dl>
           <p className="mt-4 text-xs leading-5 text-neutral-400 dark:text-neutral-500">

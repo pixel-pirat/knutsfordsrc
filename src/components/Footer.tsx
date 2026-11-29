@@ -4,7 +4,7 @@ import { quickLinks, campusNews } from "@/data/site";
 
 const quickLinkHrefs: Record<string, string> = {
   "Create Account": "/signup",
-  "Pay Dues": "/dashboard/dues",
+  "My Permits": "/dashboard/permits",
   "Visit the Market": "/market",
   "Tournament of Power": "/games",
 };
