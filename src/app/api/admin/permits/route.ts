@@ -8,8 +8,11 @@ import {
   markPermitEmailSent,
   logAudit,
   getPermitExpiryDate,
+  getJsonSetting,
+  PERMIT_CONFIG_KEY,
 } from "@/db/adminQueries";
 import { sendPermitEmail, isEmailConfigured } from "@/lib/email";
+import { getFullAmountThreshold, getPaymentFulfilment, type PermitConfig } from "@/lib/permits";
 
 export async function POST(request: Request) {
   const { admin, error } = await requireAdmin("issue_permit");
@@ -32,6 +35,9 @@ export async function POST(request: Request) {
   }
 
   const expiresAtDate = await getPermitExpiryDate();
+  const permitConfig = await getJsonSetting<PermitConfig>(PERMIT_CONFIG_KEY);
+  const fullAmount = getFullAmountThreshold(permitConfig);
+  const paymentStatus = getPaymentFulfilment(amount, fullAmount);
 
   const referenceNumber = generatePermitReference();
   const [permit] = await createPermit({
@@ -40,6 +46,7 @@ export async function POST(request: Request) {
     referenceNumber,
     amount: amount.toFixed(2),
     paymentMethod: paymentMethod || null,
+    paymentStatus,
     issuedBy: admin.id,
     expiresAt: expiresAtDate,
   });
@@ -52,6 +59,7 @@ export async function POST(request: Request) {
     metadata: {
       referenceNumber,
       amount: amount.toFixed(2),
+      paymentStatus,
       studentIndexNumber: student.indexNumber,
     },
   });
@@ -86,6 +94,7 @@ export async function POST(request: Request) {
       expiresAt: permit.expiresAt,
       issuedAt: permit.issuedAt,
       cardStatus: permit.cardStatus,
+      paymentStatus: permit.paymentStatus,
     },
     emailSent,
   });

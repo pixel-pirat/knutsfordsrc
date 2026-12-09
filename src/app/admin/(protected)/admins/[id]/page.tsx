@@ -1,0 +1,87 @@
+import Link from "next/link";
+import {
+  getCurrentAdmin,
+  getAdminById,
+  getAdminPermitStats,
+  listPermitsByAdmin,
+  countPermitsByAdmin,
+} from "@/db/adminQueries";
+import { AccessRestricted } from "@/components/admin/AccessRestricted";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
+import { AdminDetailClient } from "./AdminDetailClient";
+
+export default async function AdminDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ issuedPage?: string; activatedPage?: string }>;
+}) {
+  const admin = await getCurrentAdmin();
+  if (!admin || admin.role !== "super_admin") {
+    return <AccessRestricted />;
+  }
+
+  const { id } = await params;
+  const { issuedPage: issuedPageParam, activatedPage: activatedPageParam } = await searchParams;
+  const issuedPage = parsePage(issuedPageParam);
+  const activatedPage = parsePage(activatedPageParam);
+
+  const target = await getAdminById(id);
+  if (!target) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-2xl bg-white dark:bg-neutral-900 px-6 py-20 text-center ring-1 ring-black/5 dark:ring-white/10">
+        <p className="text-base font-semibold text-ink dark:text-neutral-100">Admin Not Found</p>
+        <Link href="/admin/admins" className="mt-3 text-sm text-gold-dark dark:text-gold-light hover:underline">
+          Back to admins
+        </Link>
+      </div>
+    );
+  }
+
+  const [stats, issuedPermits, issuedTotal, activatedPermits, activatedTotal] = await Promise.all([
+    getAdminPermitStats(id),
+    listPermitsByAdmin({ adminId: id, role: "issuer", limit: PAGE_SIZE, offset: (issuedPage - 1) * PAGE_SIZE }),
+    countPermitsByAdmin(id, "issuer"),
+    listPermitsByAdmin({ adminId: id, role: "activator", limit: PAGE_SIZE, offset: (activatedPage - 1) * PAGE_SIZE }),
+    countPermitsByAdmin(id, "activator"),
+  ]);
+
+  function serializePermit(p: (typeof issuedPermits)[number]) {
+    return {
+      id: p.id,
+      referenceNumber: p.referenceNumber,
+      amount: p.amount,
+      paymentMethod: p.paymentMethod,
+      paymentStatus: p.paymentStatus,
+      cardStatus: p.cardStatus,
+      issuedAt: p.issuedAt.toISOString(),
+      activatedAt: p.activatedAt ? p.activatedAt.toISOString() : null,
+      expiresAt: p.expiresAt ? p.expiresAt.toISOString() : null,
+      student: p.student,
+      issuer: p.issuer,
+      activator: p.activator,
+    };
+  }
+
+  return (
+    <AdminDetailClient
+      admin={{
+        id: target.id,
+        name: target.name,
+        email: target.email,
+        role: target.role,
+        permissions: target.permissions,
+        active: target.active,
+        createdAt: target.createdAt.toISOString(),
+      }}
+      stats={stats}
+      issuedPermits={issuedPermits.map(serializePermit)}
+      issuedTotal={issuedTotal}
+      issuedPage={issuedPage}
+      activatedPermits={activatedPermits.map(serializePermit)}
+      activatedTotal={activatedTotal}
+      activatedPage={activatedPage}
+    />
+  );
+}

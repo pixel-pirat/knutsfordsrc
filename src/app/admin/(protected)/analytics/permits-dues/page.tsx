@@ -10,7 +10,7 @@ import { AnalyticsFilterBar } from "@/components/admin/AnalyticsFilterBar";
 import { PermitsChart } from "@/components/admin/PermitsChart";
 import { DonutBreakdown, type DonutSegment } from "@/components/admin/DonutBreakdown";
 import { BarBreakdown } from "@/components/admin/BarBreakdown";
-import { RANGE_OPTIONS, parseRange, rangeFromDate, rangeLabel } from "@/lib/analyticsRange";
+import { RANGE_OPTIONS, parseRange, rangeFromDate, rangeLabel, resolveCustomRange } from "@/lib/analyticsRange";
 import { buildPermitAnalytics } from "@/lib/permitAnalytics";
 import { formatCurrency } from "@/lib/permits";
 
@@ -39,6 +39,8 @@ export default async function PermitsDuesAnalyticsPage({
 }: {
   searchParams: Promise<{
     range?: string;
+    from?: string;
+    to?: string;
     program?: string;
     level?: string;
     studyMode?: string;
@@ -53,7 +55,10 @@ export default async function PermitsDuesAnalyticsPage({
 
   const params = await searchParams;
   const range = parseRange(params.range);
-  const from = rangeFromDate(range);
+  const isCustom = range === "custom";
+  const customRange = isCustom ? resolveCustomRange(params.from, params.to) : null;
+  const from = isCustom ? customRange!.from : rangeFromDate(range);
+  const to = isCustom ? customRange!.to : null;
   const program = params.program || undefined;
   const level = LEVEL_VALUES.includes(params.level ?? "") ? params.level : undefined;
   const studyMode = STUDY_MODE_VALUES.has(params.studyMode ?? "")
@@ -63,12 +68,12 @@ export default async function PermitsDuesAnalyticsPage({
   const status = STATUS_VALUES.has(params.status ?? "") ? (params.status as PermitStatusFilter) : undefined;
 
   const [rows, programs, expenseTotal] = await Promise.all([
-    getPermitAnalyticsRows({ from, program, level, studyMode, paymentMethod, status }),
+    getPermitAnalyticsRows({ from, to, program, level, studyMode, paymentMethod, status }),
     listPrograms(),
-    getTotalExpenses(from),
+    getTotalExpenses(from, to),
   ]);
 
-  const analytics = buildPermitAnalytics(rows, from);
+  const analytics = buildPermitAnalytics(rows, from, to);
   const netRevenue = analytics.totals.revenue - parseFloat(expenseTotal);
 
   const statusData: DonutSegment[] = [
@@ -92,6 +97,24 @@ export default async function PermitsDuesAnalyticsPage({
     color: colorForKey(i.key),
     secondaryLabel: formatCurrency(i.revenue),
   }));
+
+  const activatorData: DonutSegment[] = analytics.activatorBreakdown.map((a) => ({
+    key: a.key,
+    label: a.label,
+    value: a.count,
+    color: colorForKey(a.key),
+    secondaryLabel: formatCurrency(a.revenue),
+  }));
+
+  const fulfilmentData: DonutSegment[] = [
+    { key: "paid", label: "Paid in Full", value: analytics.fulfilmentBreakdown.paid, color: "#22c55e" },
+    { key: "partial", label: "Partial", value: analytics.fulfilmentBreakdown.partial, color: "var(--color-gold)" },
+  ];
+
+  const rangeCaption =
+    isCustom && (params.from || params.to)
+      ? `${params.from ?? "earliest"} – ${params.to ?? "today"}`
+      : rangeLabel(range);
 
   return (
     <div>
@@ -167,6 +190,8 @@ export default async function PermitsDuesAnalyticsPage({
             ],
           },
         ]}
+        extraParams={{ from: params.from, to: params.to }}
+        dateRange={{ visible: isCustom, from: params.from ?? "", to: params.to ?? "" }}
       />
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -175,7 +200,7 @@ export default async function PermitsDuesAnalyticsPage({
             {analytics.totals.count}
           </p>
           <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">
-            Permits issued ({rangeLabel(range)})
+            Permits issued ({rangeCaption})
           </p>
         </div>
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-5 ring-1 ring-black/5 dark:ring-white/10">
@@ -183,7 +208,7 @@ export default async function PermitsDuesAnalyticsPage({
             {formatCurrency(analytics.totals.revenue)}
           </p>
           <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">
-            Gross revenue ({rangeLabel(range)})
+            Gross revenue ({rangeCaption})
           </p>
         </div>
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-5 ring-1 ring-black/5 dark:ring-white/10">
@@ -191,7 +216,7 @@ export default async function PermitsDuesAnalyticsPage({
             {formatCurrency(expenseTotal)}
           </p>
           <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">
-            Expenses ({rangeLabel(range)})
+            Expenses ({rangeCaption})
           </p>
         </div>
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-5 ring-1 ring-black/5 dark:ring-white/10">
@@ -199,7 +224,7 @@ export default async function PermitsDuesAnalyticsPage({
             {formatCurrency(netRevenue)}
           </p>
           <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">
-            Net revenue ({rangeLabel(range)})
+            Net revenue ({rangeCaption})
           </p>
         </div>
       </div>
@@ -220,6 +245,29 @@ export default async function PermitsDuesAnalyticsPage({
           </h2>
           <div className="mt-5">
             <DonutBreakdown data={statusData} />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-2xl bg-white dark:bg-neutral-900 p-6 ring-1 ring-black/5 dark:ring-white/10">
+          <h2 className="text-sm font-bold tracking-wide text-neutral-400 dark:text-neutral-500">
+            PAYMENT FULFILMENT
+          </h2>
+          <div className="mt-5">
+            <DonutBreakdown data={fulfilmentData} />
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white dark:bg-neutral-900 p-6 ring-1 ring-black/5 dark:ring-white/10">
+          <h2 className="text-sm font-bold tracking-wide text-neutral-400 dark:text-neutral-500">
+            ACTIVATED BY
+          </h2>
+          <p className="mt-0.5 text-xs text-neutral-400 dark:text-neutral-500">
+            Who marked each permit&rsquo;s card as given
+          </p>
+          <div className="mt-4">
+            <DonutBreakdown data={activatorData} />
           </div>
         </div>
       </div>
@@ -262,7 +310,7 @@ export default async function PermitsDuesAnalyticsPage({
 
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-6 ring-1 ring-black/5 dark:ring-white/10">
           <h2 className="text-sm font-bold tracking-wide text-neutral-400 dark:text-neutral-500">
-            BY STAFF
+            ISSUED BY
           </h2>
           <div className="mt-5">
             <DonutBreakdown data={issuerData} />

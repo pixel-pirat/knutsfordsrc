@@ -1,4 +1,5 @@
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "./index";
 import {
   adminUsers,
@@ -403,6 +404,7 @@ export async function getPermitsByIssuer(from: Date | null = null) {
 
 export type PermitAnalyticsFilters = {
   from?: Date | null;
+  to?: Date | null;
   program?: string;
   level?: string;
   studyMode?: "regular" | "weekend";
@@ -410,10 +412,13 @@ export type PermitAnalyticsFilters = {
   status?: PermitStatusFilter;
 };
 
+const activators = alias(adminUsers, "activators");
+
 /** Raw permit+student rows for the dedicated Permit/Dues analytics page — aggregated client-side. */
 export async function getPermitAnalyticsRows(filters: PermitAnalyticsFilters = {}) {
   const conditions = buildPermitConditions({ status: filters.status });
   if (filters.from) conditions.push(sql`${permits.issuedAt} >= ${filters.from}`);
+  if (filters.to) conditions.push(sql`${permits.issuedAt} <= ${filters.to}`);
   if (filters.program) conditions.push(eq(students.program, filters.program));
   if (filters.level) conditions.push(eq(students.level, filters.level));
   if (filters.studyMode) conditions.push(eq(students.studyMode, filters.studyMode));
@@ -426,8 +431,11 @@ export async function getPermitAnalyticsRows(filters: PermitAnalyticsFilters = {
       cardStatus: permits.cardStatus,
       amount: permits.amount,
       paymentMethod: permits.paymentMethod,
+      paymentStatus: permits.paymentStatus,
       issuerId: adminUsers.id,
       issuerName: adminUsers.name,
+      activatedById: activators.id,
+      activatedByName: activators.name,
       program: students.program,
       level: students.level,
       studyMode: students.studyMode,
@@ -435,6 +443,7 @@ export async function getPermitAnalyticsRows(filters: PermitAnalyticsFilters = {
     .from(permits)
     .innerJoin(students, eq(permits.studentId, students.id))
     .innerJoin(adminUsers, eq(permits.issuedBy, adminUsers.id))
+    .leftJoin(activators, eq(permits.activatedBy, activators.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(permits.issuedAt);
 }
@@ -461,16 +470,93 @@ export function getPermitById(id: string) {
     with: {
       student: true,
       issuer: { columns: { id: true, name: true } },
+      activator: { columns: { id: true, name: true } },
     },
   });
 }
 
-export function updatePermitCardStatus(id: string, cardStatus: "pending" | "active") {
+export function updatePermitCardStatus(
+  id: string,
+  cardStatus: "pending" | "active",
+  activatedBy?: string
+) {
   return db
     .update(permits)
-    .set({ cardStatus })
+    .set(
+      cardStatus === "active" && activatedBy
+        ? { cardStatus, activatedBy, activatedAt: new Date() }
+        : { cardStatus }
+    )
     .where(eq(permits.id, id))
     .returning();
+}
+
+export function addPermitPayment(
+  id: string,
+  newAmount: string,
+  paymentStatus: "paid" | "partial",
+  paymentMethod?: string
+) {
+  return db
+    .update(permits)
+    .set({
+      amount: newAmount,
+      paymentStatus,
+      ...(paymentMethod ? { paymentMethod } : {}),
+    })
+    .where(eq(permits.id, id))
+    .returning();
+}
+
+export type PermitAdminRole = "issuer" | "activator";
+
+export function listPermitsByAdmin({
+  adminId,
+  role,
+  limit = 50,
+  offset = 0,
+}: {
+  adminId: string;
+  role: PermitAdminRole;
+  limit?: number;
+  offset?: number;
+}) {
+  const column = role === "issuer" ? permits.issuedBy : permits.activatedBy;
+  const orderColumn = role === "issuer" ? permits.issuedAt : permits.activatedAt;
+  return db.query.permits.findMany({
+    where: eq(column, adminId),
+    orderBy: desc(orderColumn),
+    limit,
+    offset,
+    with: {
+      student: {
+        columns: { id: true, indexNumber: true, firstName: true, lastName: true },
+      },
+      issuer: { columns: { id: true, name: true } },
+      activator: { columns: { id: true, name: true } },
+    },
+  });
+}
+
+export async function countPermitsByAdmin(adminId: string, role: PermitAdminRole) {
+  const column = role === "issuer" ? permits.issuedBy : permits.activatedBy;
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(permits)
+    .where(eq(column, adminId));
+  return row?.count ?? 0;
+}
+
+export async function getAdminPermitStats(adminId: string) {
+  const [row] = await db
+    .select({
+      issuedCount: sql<number>`count(*) FILTER (WHERE ${permits.issuedBy} = ${adminId})::int`,
+      issuedRevenue: sql<string>`COALESCE(SUM(${permits.amount}) FILTER (WHERE ${permits.issuedBy} = ${adminId}), 0)::text`,
+      activatedCount: sql<number>`count(*) FILTER (WHERE ${permits.activatedBy} = ${adminId})::int`,
+    })
+    .from(permits)
+    .where(or(eq(permits.issuedBy, adminId), eq(permits.activatedBy, adminId)));
+  return row ?? { issuedCount: 0, issuedRevenue: "0", activatedCount: 0 };
 }
 
 export function deletePermit(id: string) {
@@ -756,10 +842,13 @@ export function deleteExpense(id: string) {
   return db.delete(expenses).where(eq(expenses.id, id)).returning();
 }
 
-export async function getTotalExpenses(from: Date | null = null) {
+export async function getTotalExpenses(from: Date | null = null, to: Date | null = null) {
+  const conditions = [];
+  if (from) conditions.push(sql`${expenses.incurredAt} >= ${from}`);
+  if (to) conditions.push(sql`${expenses.incurredAt} <= ${to}`);
   const [row] = await db
     .select({ total: sql<string>`COALESCE(SUM(${expenses.amount}), 0)::text` })
     .from(expenses)
-    .where(from ? sql`${expenses.incurredAt} >= ${from}` : undefined);
+    .where(conditions.length > 0 ? and(...conditions) : undefined);
   return row?.total ?? "0";
 }

@@ -21,7 +21,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatCurrency, getPermitStatus, permitStatusBadge } from "@/lib/permits";
+import {
+  formatCurrency,
+  getPermitStatus,
+  permitStatusBadge,
+  paymentFulfilmentBadge,
+  type PaymentFulfilment,
+} from "@/lib/permits";
 
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank Payment", "Free Card"] as const;
 const INDEX_NUMBER_PATTERN = /^261\d{5}$/;
@@ -42,12 +48,15 @@ type PermitDetail = {
   referenceNumber: string;
   amount: string | null;
   paymentMethod: string | null;
+  paymentStatus: string | null;
   cardStatus: string;
   status: string;
   issuedAt: string;
+  activatedAt: string | null;
   expiresAt: string | null;
   emailSentAt: string | null;
   issuer: { id: string; name: string } | null;
+  activator: { id: string; name: string } | null;
   student: {
     id: string;
     indexNumber: string;
@@ -84,6 +93,7 @@ export function PermitDialog({
   const [paymentMethod, setPaymentMethod] = useState("");
   const [expiryPreview, setExpiryPreview] = useState<string | null>(null);
   const [hasExpiryDate, setHasExpiryDate] = useState(false);
+  const [fullAmount, setFullAmount] = useState(0);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -93,6 +103,7 @@ export function PermitDialog({
     expiresAt: string;
     studentName: string;
     emailSent: boolean;
+    paymentStatus: string | null;
   } | null>(null);
 
   // --- inline quick-create-student state ---
@@ -115,6 +126,11 @@ export function PermitDialog({
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showPaymentForm, setShowPaymentForm] = useState(false);
+  const [topUpAmount, setTopUpAmount] = useState("");
+  const [topUpMethod, setTopUpMethod] = useState("");
+  const [loggingPayment, setLoggingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   // Reset transient UI state when the dialog opens for a (possibly new) permit,
   // following React's "adjust state during render" pattern rather than an effect.
@@ -128,6 +144,10 @@ export function PermitDialog({
       setActionError(null);
       setActionMessage(null);
       setConfirmingDelete(false);
+      setShowPaymentForm(false);
+      setTopUpAmount("");
+      setTopUpMethod("");
+      setPaymentError(null);
       if (permitId) {
         setLoading(true);
       } else {
@@ -156,6 +176,14 @@ export function PermitDialog({
       .then((data) => setDetail(data.permit))
       .finally(() => setLoading(false));
   }, [open, permitId]);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch("/api/admin/settings/permit-config")
+      .then((res) => res.json())
+      .then((data) => setFullAmount(data.permitConfig?.defaultAmount ?? 0))
+      .catch(() => setFullAmount(0));
+  }, [open]);
 
   useEffect(() => {
     if (!open || permitId) return;
@@ -257,6 +285,7 @@ export function PermitDialog({
         expiresAt: data.permit.expiresAt,
         studentName: `${data.student.firstName} ${data.student.lastName}`,
         emailSent: data.emailSent,
+        paymentStatus: data.permit.paymentStatus,
       });
       onSuccess?.();
     } catch {
@@ -374,12 +403,56 @@ export function PermitDialog({
         setActionError(data.error ?? "Failed to update status");
         return;
       }
-      setDetail((d) => (d ? { ...d, cardStatus: data.permit.cardStatus, status: data.permit.cardStatus } : d));
+      const refreshed = await fetch(`/api/admin/permits/${detail.id}`).then((r) => r.json());
+      setDetail(refreshed.permit);
       onSuccess?.();
     } catch {
       setActionError("Failed to update status");
     } finally {
       setTogglingStatus(false);
+    }
+  }
+
+  async function handleLogPayment(e: FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    setPaymentError(null);
+    const additionalAmount = Number(topUpAmount);
+    if (!topUpAmount || Number.isNaN(additionalAmount) || additionalAmount <= 0) {
+      setPaymentError("Enter the amount being paid");
+      return;
+    }
+    setLoggingPayment(true);
+    try {
+      const res = await fetch(`/api/admin/permits/${detail.id}/payment`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ additionalAmount, paymentMethod: topUpMethod }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPaymentError(data.error ?? "Failed to log payment");
+        return;
+      }
+      setDetail((d) =>
+        d
+          ? {
+              ...d,
+              amount: data.permit.amount,
+              paymentMethod: data.permit.paymentMethod,
+              paymentStatus: data.permit.paymentStatus,
+            }
+          : d
+      );
+      setShowPaymentForm(false);
+      setTopUpAmount("");
+      setTopUpMethod("");
+      setActionMessage("Payment logged.");
+      onSuccess?.();
+    } catch {
+      setPaymentError("Failed to log payment");
+    } finally {
+      setLoggingPayment(false);
     }
   }
 
@@ -603,6 +676,12 @@ export function PermitDialog({
                   {fieldErrors.amount && (
                     <p className="mt-1 text-xs text-red-600 dark:text-red-400">{fieldErrors.amount}</p>
                   )}
+                  {!fieldErrors.amount && fullAmount > 0 && amount && Number(amount) > 0 && Number(amount) < fullAmount && (
+                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                      This is a partial payment of {formatCurrency(fullAmount)} due &mdash; the permit will be
+                      marked pending fulfilment until the balance is paid.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <Label>Expires</Label>
@@ -663,6 +742,12 @@ export function PermitDialog({
               <p className="mt-3 text-sm text-neutral-500 dark:text-neutral-400">
                 {formatCurrency(created.amount)} &middot; {created.studentName}
               </p>
+              {created.paymentStatus === "partial" && (
+                <p className="mt-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                  Partial payment — pending fulfilment. The card can&rsquo;t be marked as given until the balance
+                  is paid.
+                </p>
+              )}
               <p className="mt-1 text-xs text-neutral-400 dark:text-neutral-500">
                 Expires{" "}
                 {new Date(created.expiresAt).toLocaleDateString("en-GB", {
@@ -709,9 +794,19 @@ export function PermitDialog({
                       View student record
                     </Link>
                   </div>
-                  <Badge variant="outline" className={`capitalize ${permitStatusBadge[getPermitStatus(detail)]}`}>
-                    {getPermitStatus(detail)}
-                  </Badge>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <Badge variant="outline" className={`capitalize ${permitStatusBadge[getPermitStatus(detail)]}`}>
+                      {getPermitStatus(detail)}
+                    </Badge>
+                    {detail.paymentStatus && (
+                      <Badge
+                        variant="outline"
+                        className={paymentFulfilmentBadge[detail.paymentStatus as PaymentFulfilment]}
+                      >
+                        {detail.paymentStatus === "partial" ? "Partial — Pending Fulfilment" : "Paid in Full"}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
 
                 <dl className="grid grid-cols-2 gap-4 rounded-xl bg-neutral-50 dark:bg-neutral-900 p-4 text-sm">
@@ -726,6 +821,10 @@ export function PermitDialog({
                   <div>
                     <dt className="text-xs text-neutral-400 dark:text-neutral-500">Issued By</dt>
                     <dd className="text-neutral-700 dark:text-neutral-300">{detail.issuer?.name ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-neutral-400 dark:text-neutral-500">Activated By</dt>
+                    <dd className="text-neutral-700 dark:text-neutral-300">{detail.activator?.name ?? "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-neutral-400 dark:text-neutral-500">Date Paid</dt>
@@ -766,6 +865,72 @@ export function PermitDialog({
                   </div>
                 </dl>
 
+                {detail.paymentStatus === "partial" && (
+                  <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-4">
+                    {!showPaymentForm ? (
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-sm text-amber-700 dark:text-amber-400">
+                          {fullAmount > 0
+                            ? `${formatCurrency(fullAmount - (detail.amount ? parseFloat(detail.amount) : 0))} still due.`
+                            : "Payment is still partial."}
+                        </p>
+                        <Button type="button" size="sm" onClick={() => setShowPaymentForm(true)}>
+                          Log Payment
+                        </Button>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleLogPayment} className="space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <Label htmlFor="topUpAmount">Amount Being Paid</Label>
+                            <Input
+                              id="topUpAmount"
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              className="mt-1.5"
+                              placeholder="0.00"
+                              value={topUpAmount}
+                              onChange={(e) => setTopUpAmount(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <Label>Payment Method</Label>
+                            <Select value={topUpMethod} onValueChange={(v) => setTopUpMethod(v ?? "")}>
+                              <SelectTrigger className="mt-1.5 w-full">
+                                <SelectValue placeholder="Select method" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {PAYMENT_METHODS.map((m) => (
+                                  <SelectItem key={m} value={m}>
+                                    {m}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        {paymentError && (
+                          <p className="text-xs text-red-600 dark:text-red-400">{paymentError}</p>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowPaymentForm(false)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button type="submit" size="sm" disabled={loggingPayment}>
+                            {loggingPayment ? "Logging…" : "Log Payment"}
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+
                 {actionError && (
                   <p className="rounded-md bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400">
                     {actionError}
@@ -796,7 +961,14 @@ export function PermitDialog({
                   type="button"
                   variant="secondary"
                   onClick={toggleCardStatus}
-                  disabled={togglingStatus}
+                  disabled={
+                    togglingStatus || (detail.cardStatus !== "active" && detail.paymentStatus === "partial")
+                  }
+                  title={
+                    detail.cardStatus !== "active" && detail.paymentStatus === "partial"
+                      ? "Full payment is required before this permit can be marked as given"
+                      : undefined
+                  }
                 >
                   {togglingStatus
                     ? "Updating…"

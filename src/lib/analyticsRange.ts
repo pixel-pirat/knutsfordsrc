@@ -4,6 +4,7 @@ export const RANGE_OPTIONS = [
   { value: "30d", label: "Last 30 days", days: 30 },
   { value: "90d", label: "Last 90 days", days: 90 },
   { value: "all", label: "All time", days: null },
+  { value: "custom", label: "Custom range", days: null },
 ] as const;
 
 export type RangeValue = (typeof RANGE_OPTIONS)[number]["value"];
@@ -29,12 +30,26 @@ export function rangeLabel(value: RangeValue) {
   return RANGE_OPTIONS.find((r) => r.value === value)?.label ?? "Last 30 days";
 }
 
+/** Parses the `from`/`to` (YYYY-MM-DD) query params used by the "Custom range" option. */
+export function resolveCustomRange(
+  fromParam: string | undefined,
+  toParam: string | undefined
+): { from: Date | null; to: Date | null } {
+  const from = fromParam ? new Date(`${fromParam}T00:00:00`) : null;
+  const to = toParam ? new Date(`${toParam}T23:59:59.999`) : null;
+  return {
+    from: from && !Number.isNaN(from.getTime()) ? from : null,
+    to: to && !Number.isNaN(to.getTime()) ? to : null,
+  };
+}
+
 /** Day-granularity buckets for ranges up to ~90 days, month buckets for "all time". */
 export function buildTimeBuckets(
   from: Date | null,
-  earliest: Date | null
+  earliest: Date | null,
+  to: Date | null = null
 ): { key: string; label: string; start: Date; end: Date }[] {
-  const now = new Date();
+  const now = to ?? new Date();
   if (from) {
     const buckets: { key: string; label: string; start: Date; end: Date }[] = [];
     const cursor = new Date(from);

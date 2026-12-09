@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Pagination } from "@/components/admin/Pagination";
-import { formatCurrency, getPermitStatus, permitStatusBadge } from "@/lib/permits";
+import { formatCurrency, getPermitStatus, permitStatusBadge, paymentFulfilmentBadge } from "@/lib/permits";
 import { PermitDialog } from "./PermitDialog";
 
 type PermitRow = {
@@ -29,6 +29,7 @@ type PermitRow = {
   referenceNumber: string;
   amount: string | null;
   paymentMethod: string | null;
+  paymentStatus: string | null;
   cardStatus: string;
   issuedAt: string;
   expiresAt: string | null;
@@ -159,9 +160,17 @@ export function PermitsTable({
                     </p>
                     <p className="truncate text-xs text-neutral-400 dark:text-neutral-500">
                       {p.student?.indexNumber}
+                      {p.issuer?.name && <span className="lg:hidden"> &middot; {p.issuer.name}</span>}
                     </p>
                   </TableCell>
-                  <TableCell className="text-neutral-700 dark:text-neutral-300">{formatCurrency(p.amount)}</TableCell>
+                  <TableCell className="text-neutral-700 dark:text-neutral-300">
+                    {formatCurrency(p.amount)}
+                    {p.paymentStatus === "partial" && (
+                      <Badge variant="outline" className={`ml-1.5 text-[10px] ${paymentFulfilmentBadge.partial}`}>
+                        Partial
+                      </Badge>
+                    )}
+                  </TableCell>
                   <TableCell className="hidden text-neutral-500 md:table-cell dark:text-neutral-400">{p.paymentMethod ?? "—"}</TableCell>
                   <TableCell className="hidden text-neutral-700 lg:table-cell dark:text-neutral-300">{p.issuer?.name}</TableCell>
                   <TableCell className="hidden text-neutral-500 lg:table-cell dark:text-neutral-400">

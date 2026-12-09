@@ -97,6 +97,14 @@ export const permitIssueSchema = z.object({
   paymentMethod: paymentMethodSchema.optional().or(z.literal("")),
 });
 
+export const permitPaymentSchema = z.object({
+  additionalAmount: z.coerce
+    .number()
+    .positive("Enter the amount being paid")
+    .max(1_000_000, "Enter a valid amount"),
+  paymentMethod: paymentMethodSchema.optional().or(z.literal("")),
+});
+
 export const avatarUpdateSchema = z.object({
   avatarUrl: z.url("Invalid image URL"),
 });

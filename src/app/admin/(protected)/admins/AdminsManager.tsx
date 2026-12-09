@@ -81,8 +81,8 @@ export function AdminsManager({ initialAdmins }: { initialAdmins: AdminRow[] }) 
             {admins.map((a) => (
               <TableRow
                 key={a.id}
-                className={a.role === "super_admin" ? "" : "cursor-pointer"}
-                onClick={() => a.role !== "super_admin" && openDialog(a)}
+                className="cursor-pointer"
+                onClick={() => router.push(`/admin/admins/${a.id}`)}
               >
                 <TableCell>
                   <p className="max-w-[38vw] truncate font-medium text-ink sm:max-w-none dark:text-neutral-100">{a.name}</p>

@@ -5,11 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export type PermitConfig = {
-  defaultAmount?: number;
-  currency?: string;
-  enablePermitRequest?: boolean;
-};
+import type { PermitConfig } from "@/lib/permits";
+export type { PermitConfig };
 
 export function PermitConfigSettings({ initial }: { initial: PermitConfig | null }) {
   const [defaultAmount, setDefaultAmount] = useState(initial?.defaultAmount ?? 0);
@@ -48,11 +45,13 @@ export function PermitConfigSettings({ initial }: { initial: PermitConfig | null
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <p className="text-sm text-neutral-500 dark:text-neutral-400">
-        The default amount pre-filled when issuing a new permit. Doesn&rsquo;t change permits already issued.
+        The full amount due for a permit. It&rsquo;s pre-filled when issuing a new permit, and also used as the
+        threshold for partial payments &mdash; anything recorded below this figure is flagged as a partial payment
+        pending fulfilment. Changing it doesn&rsquo;t affect permits already issued.
       </p>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label htmlFor="pc-amount">Default Amount</Label>
+          <Label htmlFor="pc-amount">Full Amount</Label>
           <Input
             id="pc-amount"
             type="number"

@@ -181,6 +181,8 @@ export const permits = pgTable("permits", {
   issuedAt: timestamp("issued_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  activatedBy: uuid("activated_by").references(() => adminUsers.id),
+  activatedAt: timestamp("activated_at", { withTimezone: true }),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
 });
@@ -959,7 +961,8 @@ export const gameScores = pgTable(
 
 export const adminUsersRelations = relations(adminUsers, ({ many }) => ({
   studentsCreated: many(students),
-  permitsIssued: many(permits),
+  permitsIssued: many(permits, { relationName: "permit_issuer" }),
+  permitsActivated: many(permits, { relationName: "permit_activator" }),
   auditLogs: many(auditLogs),
   eventsCreated: many(events),
   newsPostsCreated: many(newsPosts),
@@ -1181,6 +1184,12 @@ export const permitsRelations = relations(permits, ({ one }) => ({
   issuer: one(adminUsers, {
     fields: [permits.issuedBy],
     references: [adminUsers.id],
+    relationName: "permit_issuer",
+  }),
+  activator: one(adminUsers, {
+    fields: [permits.activatedBy],
+    references: [adminUsers.id],
+    relationName: "permit_activator",
   }),
 }));
 

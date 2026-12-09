@@ -35,8 +35,14 @@ export async function PATCH(
       { status: 400 }
     );
   }
+  if (parsed.data.cardStatus === "active" && existing.paymentStatus === "partial") {
+    return NextResponse.json(
+      { error: "Full payment is required before this permit can be marked as given" },
+      { status: 400 }
+    );
+  }
 
-  const [updated] = await updatePermitCardStatus(id, parsed.data.cardStatus);
+  const [updated] = await updatePermitCardStatus(id, parsed.data.cardStatus, admin.id);
 
   await logAudit({
     actorId: admin.id,
@@ -50,6 +56,11 @@ export async function PATCH(
   });
 
   return NextResponse.json({
-    permit: { id: updated.id, cardStatus: updated.cardStatus },
+    permit: {
+      id: updated.id,
+      cardStatus: updated.cardStatus,
+      activatedBy: updated.activatedBy,
+      activatedAt: updated.activatedAt,
+    },
   });
 }

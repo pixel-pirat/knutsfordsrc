@@ -23,18 +23,31 @@ export type AnalyticsFilterField = {
 export function AnalyticsFilterBar({
   basePath,
   fields,
+  /** Preserved on every navigation unless a field or the date range overrides them (e.g. a custom `from`/`to` already in the URL). */
+  extraParams,
+  /** Shows From/To date inputs — meant for a "Custom range" option alongside the `fields` select list. */
+  dateRange,
 }: {
   basePath: string;
   fields: AnalyticsFilterField[];
+  extraParams?: Record<string, string | undefined>;
+  dateRange?: { visible: boolean; from: string; to: string };
 }) {
   const router = useRouter();
 
-  function navigate(changedKey: string, changedValue: string) {
+  function navigate(overrides: Record<string, string | undefined>) {
     const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(extraParams ?? {})) {
+      if (v && !(k in overrides)) params.set(k, v);
+    }
     for (const f of fields) {
-      const v = f.key === changedKey ? changedValue : f.value;
+      const v = f.key in overrides ? overrides[f.key] : f.value;
       const isAll = f.allValue !== undefined && v === f.allValue;
       if (!isAll && v) params.set(f.key, v);
+    }
+    for (const [k, v] of Object.entries(overrides)) {
+      if (fields.some((f) => f.key === k)) continue;
+      if (v) params.set(k, v);
     }
     const qs = params.toString();
     router.push(qs ? `${basePath}?${qs}` : basePath);
@@ -46,7 +59,7 @@ export function AnalyticsFilterBar({
         <Select
           key={f.key}
           value={f.value || f.allValue || f.options[0]?.value}
-          onValueChange={(v) => v && navigate(f.key, v)}
+          onValueChange={(v) => v && navigate({ [f.key]: v })}
         >
           <SelectTrigger className="h-9 w-auto min-w-36">
             <SelectValue placeholder={f.label} />
@@ -60,6 +73,25 @@ export function AnalyticsFilterBar({
           </SelectContent>
         </Select>
       ))}
+      {dateRange?.visible && (
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            value={dateRange.from}
+            max={dateRange.to || undefined}
+            onChange={(e) => navigate({ from: e.target.value })}
+            className="h-9 rounded-md border border-black/10 bg-transparent px-2.5 text-sm text-ink dark:border-white/10 dark:text-neutral-100"
+          />
+          <span className="text-sm text-neutral-400 dark:text-neutral-500">to</span>
+          <input
+            type="date"
+            value={dateRange.to}
+            min={dateRange.from || undefined}
+            onChange={(e) => navigate({ to: e.target.value })}
+            className="h-9 rounded-md border border-black/10 bg-transparent px-2.5 text-sm text-ink dark:border-white/10 dark:text-neutral-100"
+          />
+        </div>
+      )}
     </div>
   );
 }
