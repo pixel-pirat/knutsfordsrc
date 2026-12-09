@@ -154,12 +154,13 @@ export function AdminDetailClient({
                 <TableHead>Amount</TableHead>
                 <TableHead className="hidden sm:table-cell">Issued</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Activated By</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {issuedPermits.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={4} className="py-8 text-center text-neutral-400 dark:text-neutral-500">
+                  <TableCell colSpan={5} className="py-8 text-center text-neutral-400 dark:text-neutral-500">
                     No permits created yet.
                   </TableCell>
                 </TableRow>
@@ -189,6 +190,12 @@ export function AdminDetailClient({
                       <Badge variant="outline" className={`capitalize ${permitStatusBadge[status]}`}>
                         {status}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-neutral-700 dark:text-neutral-300">
+                      {p.activator?.name ?? (status === "pending" ? "Not yet" : "—")}
+                      {p.activator && p.activator.id === admin.id && (
+                        <span className="ml-1 text-xs text-neutral-400 dark:text-neutral-500">(self)</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
@@ -244,18 +251,20 @@ export function AdminDetailClient({
                 <TableHead>Amount</TableHead>
                 <TableHead className="hidden sm:table-cell">Activated</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Issued By</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {activatedPermits.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={4} className="py-8 text-center text-neutral-400 dark:text-neutral-500">
+                  <TableCell colSpan={5} className="py-8 text-center text-neutral-400 dark:text-neutral-500">
                     No permits activated yet.
                   </TableCell>
                 </TableRow>
               )}
               {activatedPermits.map((p) => {
                 const status = getPermitStatus(p);
+                const issuedBySelf = p.issuer?.id === admin.id;
                 return (
                   <TableRow key={p.id} className="cursor-pointer" onClick={() => openPermit(p.id)}>
                     <TableCell>
@@ -274,6 +283,12 @@ export function AdminDetailClient({
                       <Badge variant="outline" className={`capitalize ${permitStatusBadge[status]}`}>
                         {status}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-neutral-700 dark:text-neutral-300">
+                      {p.issuer?.name ?? "—"}
+                      {issuedBySelf && (
+                        <span className="ml-1 text-xs text-neutral-400 dark:text-neutral-500">(self)</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
