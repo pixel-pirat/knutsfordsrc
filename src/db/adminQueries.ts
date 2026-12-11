@@ -143,8 +143,15 @@ export function logAudit(entry: {
   });
 }
 
-export function listAuditLogs({ limit = 50, offset = 0 } = {}) {
+const SUPER_ADMIN_ACTOR_IDS = sql`(SELECT id FROM ${adminUsers} WHERE role = 'super_admin')`;
+
+export function listAuditLogs({
+  limit = 50,
+  offset = 0,
+  excludeSuperAdminActors = false,
+}: { limit?: number; offset?: number; excludeSuperAdminActors?: boolean } = {}) {
   return db.query.auditLogs.findMany({
+    where: excludeSuperAdminActors ? sql`${auditLogs.actorId} NOT IN ${SUPER_ADMIN_ACTOR_IDS}` : undefined,
     orderBy: desc(auditLogs.createdAt),
     limit,
     offset,
@@ -154,8 +161,11 @@ export function listAuditLogs({ limit = 50, offset = 0 } = {}) {
   });
 }
 
-export async function countAuditLogs() {
-  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(auditLogs);
+export async function countAuditLogs(excludeSuperAdminActors = false) {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(auditLogs)
+    .where(excludeSuperAdminActors ? sql`${auditLogs.actorId} NOT IN ${SUPER_ADMIN_ACTOR_IDS}` : undefined);
   return row?.count ?? 0;
 }
 

@@ -73,7 +73,7 @@ export default async function AdminOverviewPage({
     getPermitStatusBreakdown(from),
     getPermitsByIssuer(from),
     getPaymentMethodBreakdown(from),
-    listAuditLogs({ limit: 6 }),
+    listAuditLogs({ limit: 6, excludeSuperAdminActors: admin?.role !== "super_admin" }),
   ]);
 
   const activeAdmins = admins.filter((a) => a.active).length;

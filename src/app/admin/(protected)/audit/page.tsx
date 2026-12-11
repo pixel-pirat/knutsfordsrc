@@ -17,10 +17,11 @@ export default async function AuditPage({
 
   const { page: pageParam } = await searchParams;
   const page = parsePage(pageParam);
+  const excludeSuperAdminActors = admin.role !== "super_admin";
 
   const [entries, total] = await Promise.all([
-    listAuditLogs({ limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
-    countAuditLogs(),
+    listAuditLogs({ limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, excludeSuperAdminActors }),
+    countAuditLogs(excludeSuperAdminActors),
   ]);
 
   return (
