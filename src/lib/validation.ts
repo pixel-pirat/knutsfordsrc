@@ -105,6 +105,10 @@ export const permitPaymentSchema = z.object({
   paymentMethod: paymentMethodSchema.optional().or(z.literal("")),
 });
 
+export const permitPaymentMethodUpdateSchema = z.object({
+  paymentMethod: paymentMethodSchema,
+});
+
 export const avatarUpdateSchema = z.object({
   avatarUrl: z.url("Invalid image URL"),
 });

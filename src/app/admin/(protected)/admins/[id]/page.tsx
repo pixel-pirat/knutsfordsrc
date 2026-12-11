@@ -5,6 +5,7 @@ import {
   getAdminPermitStats,
   listPermitsByAdmin,
   countPermitsByAdmin,
+  getPaymentMethodBreakdownByAdmin,
 } from "@/db/adminQueries";
 import { AccessRestricted } from "@/components/admin/AccessRestricted";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
@@ -39,13 +40,15 @@ export default async function AdminDetailPage({
     );
   }
 
-  const [stats, issuedPermits, issuedTotal, activatedPermits, activatedTotal] = await Promise.all([
-    getAdminPermitStats(id),
-    listPermitsByAdmin({ adminId: id, role: "issuer", limit: PAGE_SIZE, offset: (issuedPage - 1) * PAGE_SIZE }),
-    countPermitsByAdmin(id, "issuer"),
-    listPermitsByAdmin({ adminId: id, role: "activator", limit: PAGE_SIZE, offset: (activatedPage - 1) * PAGE_SIZE }),
-    countPermitsByAdmin(id, "activator"),
-  ]);
+  const [stats, issuedPermits, issuedTotal, activatedPermits, activatedTotal, paymentMethodBreakdown] =
+    await Promise.all([
+      getAdminPermitStats(id),
+      listPermitsByAdmin({ adminId: id, role: "issuer", limit: PAGE_SIZE, offset: (issuedPage - 1) * PAGE_SIZE }),
+      countPermitsByAdmin(id, "issuer"),
+      listPermitsByAdmin({ adminId: id, role: "activator", limit: PAGE_SIZE, offset: (activatedPage - 1) * PAGE_SIZE }),
+      countPermitsByAdmin(id, "activator"),
+      getPaymentMethodBreakdownByAdmin(id),
+    ]);
 
   function serializePermit(p: (typeof issuedPermits)[number]) {
     return {
@@ -76,6 +79,7 @@ export default async function AdminDetailPage({
         createdAt: target.createdAt.toISOString(),
       }}
       stats={stats}
+      paymentMethodBreakdown={paymentMethodBreakdown}
       issuedPermits={issuedPermits.map(serializePermit)}
       issuedTotal={issuedTotal}
       issuedPage={issuedPage}

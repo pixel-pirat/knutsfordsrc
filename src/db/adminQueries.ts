@@ -386,6 +386,20 @@ export async function getPaymentMethodBreakdown(from: Date | null = null) {
   return rows;
 }
 
+export async function getPaymentMethodBreakdownByAdmin(adminId: string) {
+  const rows = await db
+    .select({
+      method: sql<string>`COALESCE(${permits.paymentMethod}, 'Unspecified')`,
+      count: sql<number>`count(*)::int`,
+      revenue: sql<string>`COALESCE(SUM(${permits.amount}), 0)::text`,
+    })
+    .from(permits)
+    .where(eq(permits.issuedBy, adminId))
+    .groupBy(sql`COALESCE(${permits.paymentMethod}, 'Unspecified')`)
+    .orderBy(desc(sql`count(*)`));
+  return rows;
+}
+
 export async function getPermitsByIssuer(from: Date | null = null) {
   const rows = await db
     .select({
@@ -506,6 +520,10 @@ export function addPermitPayment(
     })
     .where(eq(permits.id, id))
     .returning();
+}
+
+export function updatePermitPaymentMethod(id: string, paymentMethod: string) {
+  return db.update(permits).set({ paymentMethod }).where(eq(permits.id, id)).returning();
 }
 
 export type PermitAdminRole = "issuer" | "activator";

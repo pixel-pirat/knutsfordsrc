@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/adminGuard";
-import { getPermitById, deletePermit, logAudit } from "@/db/adminQueries";
+import { requireAdmin, requireSuperAdmin } from "@/lib/adminGuard";
+import { getPermitById, deletePermit, updatePermitPaymentMethod, logAudit } from "@/db/adminQueries";
 import { getPermitStatus } from "@/lib/permits";
+import { permitPaymentMethodUpdateSchema } from "@/lib/validation";
 
 export async function GET(
   request: Request,
@@ -40,6 +41,53 @@ export async function GET(
         phone: permit.student.phone,
       },
     },
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { admin, error } = await requireAdmin("issue_permit");
+  if (error) return error;
+  if (!requireSuperAdmin(admin)) {
+    return NextResponse.json(
+      { error: "Only super admins can edit a permit's payment method" },
+      { status: 403 }
+    );
+  }
+
+  const { id } = await params;
+  const body = await request.json().catch(() => null);
+  const parsed = permitPaymentMethodUpdateSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid input" },
+      { status: 400 }
+    );
+  }
+
+  const existing = await getPermitById(id);
+  if (!existing) {
+    return NextResponse.json({ error: "Permit not found" }, { status: 404 });
+  }
+
+  const [updated] = await updatePermitPaymentMethod(id, parsed.data.paymentMethod);
+
+  await logAudit({
+    actorId: admin.id,
+    action: "permit.update_payment_method",
+    targetType: "permit",
+    targetId: id,
+    metadata: {
+      referenceNumber: existing.referenceNumber,
+      from: existing.paymentMethod,
+      to: parsed.data.paymentMethod,
+    },
+  });
+
+  return NextResponse.json({
+    permit: { id: updated.id, paymentMethod: updated.paymentMethod },
   });
 }
 

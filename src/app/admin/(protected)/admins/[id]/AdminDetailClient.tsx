@@ -17,6 +17,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { formatCurrency, getPermitStatus, permitStatusBadge, paymentFulfilmentBadge } from "@/lib/permits";
 import { AdminDialog, type AdminRow } from "../AdminDialog";
 import { PermitDialog } from "../../permits/PermitDialog";
+import { BarBreakdown, type BarSegment } from "@/components/admin/BarBreakdown";
 
 type PermitRow = {
   id: string;
@@ -39,6 +40,12 @@ type Stats = {
   activatedCount: number;
 };
 
+type PaymentMethodBreakdownRow = {
+  method: string;
+  count: number;
+  revenue: string;
+};
+
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
@@ -46,6 +53,7 @@ function formatDate(value: string) {
 export function AdminDetailClient({
   admin,
   stats,
+  paymentMethodBreakdown,
   issuedPermits,
   issuedTotal,
   issuedPage,
@@ -55,6 +63,7 @@ export function AdminDetailClient({
 }: {
   admin: AdminRow;
   stats: Stats;
+  paymentMethodBreakdown: PaymentMethodBreakdownRow[];
   issuedPermits: PermitRow[];
   issuedTotal: number;
   issuedPage: number;
@@ -82,6 +91,13 @@ export function AdminDetailClient({
 
   const issuedTotalPages = Math.max(1, Math.ceil(issuedTotal / 20));
   const activatedTotalPages = Math.max(1, Math.ceil(activatedTotal / 20));
+
+  const paymentMethodData: BarSegment[] = paymentMethodBreakdown.map((p) => ({
+    key: p.method,
+    label: p.method,
+    count: p.count,
+    revenue: parseFloat(p.revenue),
+  }));
 
   return (
     <div>
@@ -139,6 +155,18 @@ export function AdminDetailClient({
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-5 ring-1 ring-black/5 dark:ring-white/10">
           <p className="text-2xl font-extrabold text-ink dark:text-neutral-100">{stats.activatedCount}</p>
           <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">Permits Activated</p>
+        </div>
+      </div>
+
+      <div className="mt-6 rounded-2xl bg-white dark:bg-neutral-900 p-6 ring-1 ring-black/5 dark:ring-white/10">
+        <h2 className="text-sm font-bold tracking-wide text-neutral-400 dark:text-neutral-500">
+          PAYMENT METHODS
+        </h2>
+        <p className="mt-0.5 text-xs text-neutral-400 dark:text-neutral-500">
+          Breakdown of permits this admin created, by how they were paid
+        </p>
+        <div className="mt-4">
+          <BarBreakdown data={paymentMethodData} formatSecondary={(d) => formatCurrency(d.revenue)} />
         </div>
       </div>
 

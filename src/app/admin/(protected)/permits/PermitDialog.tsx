@@ -94,6 +94,7 @@ export function PermitDialog({
   const [expiryPreview, setExpiryPreview] = useState<string | null>(null);
   const [hasExpiryDate, setHasExpiryDate] = useState(false);
   const [fullAmount, setFullAmount] = useState(0);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -131,6 +132,10 @@ export function PermitDialog({
   const [topUpMethod, setTopUpMethod] = useState("");
   const [loggingPayment, setLoggingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [editingPaymentMethod, setEditingPaymentMethod] = useState(false);
+  const [editedPaymentMethod, setEditedPaymentMethod] = useState("");
+  const [savingPaymentMethod, setSavingPaymentMethod] = useState(false);
+  const [paymentMethodError, setPaymentMethodError] = useState<string | null>(null);
 
   // Reset transient UI state when the dialog opens for a (possibly new) permit,
   // following React's "adjust state during render" pattern rather than an effect.
@@ -148,6 +153,9 @@ export function PermitDialog({
       setTopUpAmount("");
       setTopUpMethod("");
       setPaymentError(null);
+      setEditingPaymentMethod(false);
+      setEditedPaymentMethod("");
+      setPaymentMethodError(null);
       if (permitId) {
         setLoading(true);
       } else {
@@ -183,6 +191,10 @@ export function PermitDialog({
       .then((res) => res.json())
       .then((data) => setFullAmount(data.permitConfig?.defaultAmount ?? 0))
       .catch(() => setFullAmount(0));
+    fetch("/api/admin/me")
+      .then((res) => res.json())
+      .then((data) => setIsSuperAdmin(data.admin?.role === "super_admin"))
+      .catch(() => setIsSuperAdmin(false));
   }, [open]);
 
   useEffect(() => {
@@ -453,6 +465,42 @@ export function PermitDialog({
       setPaymentError("Failed to log payment");
     } finally {
       setLoggingPayment(false);
+    }
+  }
+
+  function startEditPaymentMethod() {
+    if (!detail) return;
+    setEditedPaymentMethod(detail.paymentMethod ?? "");
+    setPaymentMethodError(null);
+    setEditingPaymentMethod(true);
+  }
+
+  async function handleSavePaymentMethod() {
+    if (!detail) return;
+    if (!editedPaymentMethod) {
+      setPaymentMethodError("Select a payment method");
+      return;
+    }
+    setPaymentMethodError(null);
+    setSavingPaymentMethod(true);
+    try {
+      const res = await fetch(`/api/admin/permits/${detail.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentMethod: editedPaymentMethod }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPaymentMethodError(data.error ?? "Failed to update payment method");
+        return;
+      }
+      setDetail((d) => (d ? { ...d, paymentMethod: data.permit.paymentMethod } : d));
+      setEditingPaymentMethod(false);
+      onSuccess?.();
+    } catch {
+      setPaymentMethodError("Failed to update payment method");
+    } finally {
+      setSavingPaymentMethod(false);
     }
   }
 
@@ -816,7 +864,54 @@ export function PermitDialog({
                   </div>
                   <div>
                     <dt className="text-xs text-neutral-400 dark:text-neutral-500">Payment Method</dt>
-                    <dd className="text-neutral-700 dark:text-neutral-300">{detail.paymentMethod ?? "—"}</dd>
+                    {editingPaymentMethod ? (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <Select value={editedPaymentMethod} onValueChange={(v) => setEditedPaymentMethod(v ?? "")}>
+                          <SelectTrigger className="h-8 w-full text-sm">
+                            <SelectValue placeholder="Select method" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PAYMENT_METHODS.map((m) => (
+                              <SelectItem key={m} value={m}>
+                                {m}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <button
+                          type="button"
+                          onClick={handleSavePaymentMethod}
+                          disabled={savingPaymentMethod}
+                          className="shrink-0 text-xs font-semibold text-gold-dark dark:text-gold-light hover:underline disabled:opacity-60"
+                        >
+                          {savingPaymentMethod ? "Saving…" : "Save"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPaymentMethod(false)}
+                          disabled={savingPaymentMethod}
+                          className="shrink-0 text-xs text-neutral-400 hover:underline dark:text-neutral-500"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <dd className="flex items-center gap-1.5 text-neutral-700 dark:text-neutral-300">
+                        {detail.paymentMethod ?? "—"}
+                        {isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={startEditPaymentMethod}
+                            className="text-xs font-semibold text-gold-dark dark:text-gold-light hover:underline"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </dd>
+                    )}
+                    {paymentMethodError && (
+                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">{paymentMethodError}</p>
+                    )}
                   </div>
                   <div>
                     <dt className="text-xs text-neutral-400 dark:text-neutral-500">Issued By</dt>
