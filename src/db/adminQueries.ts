@@ -334,7 +334,14 @@ export async function bulkUnarchiveStudents(ids: string[]) {
     .returning({ id: students.id, indexNumber: students.indexNumber });
 }
 
-export async function permitsIssuedInRange(from: Date | null) {
+function issuedAtRangeCondition(from: Date | null, to: Date | null = null) {
+  const conditions = [];
+  if (from) conditions.push(sql`${permits.issuedAt} >= ${from}`);
+  if (to) conditions.push(sql`${permits.issuedAt} <= ${to}`);
+  return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
+export async function permitsIssuedInRange(from: Date | null, to: Date | null = null) {
   const rows = await db.execute<{ day: string; count: number; revenue: string }>(sql`
     SELECT
       to_char(d.day, 'DD Mon') AS day,
@@ -342,7 +349,7 @@ export async function permitsIssuedInRange(from: Date | null) {
       COALESCE(SUM(p.amount), 0)::text AS revenue
     FROM generate_series(
       COALESCE(${from ?? null}::date, (SELECT MIN(issued_at)::date FROM ${permits}), current_date),
-      current_date,
+      COALESCE(${to ?? null}::date, current_date),
       interval '1 day'
     ) AS d(day)
     LEFT JOIN ${permits} p ON date_trunc('day', p.issued_at) = d.day
@@ -360,15 +367,15 @@ export async function countPermitsThisMonth() {
   return row?.count ?? 0;
 }
 
-export async function totalRevenue(from: Date | null = null) {
+export async function totalRevenue(from: Date | null = null, to: Date | null = null) {
   const [row] = await db
     .select({ total: sql<string>`COALESCE(SUM(${permits.amount}), 0)::text` })
     .from(permits)
-    .where(from ? sql`${permits.issuedAt} >= ${from}` : undefined);
+    .where(issuedAtRangeCondition(from, to));
   return row?.total ?? "0";
 }
 
-export async function getPermitStatusBreakdown(from: Date | null = null) {
+export async function getPermitStatusBreakdown(from: Date | null = null, to: Date | null = null) {
   const notExpired = sql`(${permits.expiresAt} IS NULL OR ${permits.expiresAt} > now())`;
   const expired = sql`(${permits.expiresAt} IS NOT NULL AND ${permits.expiresAt} <= now())`;
   const [row] = await db
@@ -378,11 +385,11 @@ export async function getPermitStatusBreakdown(from: Date | null = null) {
       expired: sql<number>`count(*) FILTER (WHERE ${expired})::int`,
     })
     .from(permits)
-    .where(from ? sql`${permits.issuedAt} >= ${from}` : undefined);
+    .where(issuedAtRangeCondition(from, to));
   return row ?? { active: 0, pending: 0, expired: 0 };
 }
 
-export async function getPaymentMethodBreakdown(from: Date | null = null) {
+export async function getPaymentMethodBreakdown(from: Date | null = null, to: Date | null = null) {
   const rows = await db
     .select({
       method: sql<string>`COALESCE(${permits.paymentMethod}, 'Unspecified')`,
@@ -390,7 +397,7 @@ export async function getPaymentMethodBreakdown(from: Date | null = null) {
       revenue: sql<string>`COALESCE(SUM(${permits.amount}), 0)::text`,
     })
     .from(permits)
-    .where(from ? sql`${permits.issuedAt} >= ${from}` : undefined)
+    .where(issuedAtRangeCondition(from, to))
     .groupBy(sql`COALESCE(${permits.paymentMethod}, 'Unspecified')`)
     .orderBy(desc(sql`count(*)`));
   return rows;
@@ -410,7 +417,7 @@ export async function getPaymentMethodBreakdownByAdmin(adminId: string) {
   return rows;
 }
 
-export async function getPermitsByIssuer(from: Date | null = null) {
+export async function getPermitsByIssuer(from: Date | null = null, to: Date | null = null) {
   const rows = await db
     .select({
       issuerId: adminUsers.id,
@@ -420,7 +427,7 @@ export async function getPermitsByIssuer(from: Date | null = null) {
     })
     .from(permits)
     .innerJoin(adminUsers, eq(permits.issuedBy, adminUsers.id))
-    .where(from ? sql`${permits.issuedAt} >= ${from}` : undefined)
+    .where(issuedAtRangeCondition(from, to))
     .groupBy(adminUsers.id, adminUsers.name)
     .orderBy(desc(sql`count(${permits.id})`));
   return rows;

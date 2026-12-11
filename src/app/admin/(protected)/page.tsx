@@ -17,7 +17,7 @@ import { describeAuditEntry } from "@/lib/audit";
 import { formatCurrency } from "@/lib/permits";
 import { PermitsChart } from "@/components/admin/PermitsChart";
 import { DonutBreakdown, type DonutSegment } from "@/components/admin/DonutBreakdown";
-import { RANGE_OPTIONS, parseRange, rangeFromDate, rangeLabel } from "@/lib/analyticsRange";
+import { RANGE_OPTIONS, parseRange, rangeFromDate, rangeLabel, resolveCustomRange } from "@/lib/analyticsRange";
 import { AnalyticsFilterBar } from "@/components/admin/AnalyticsFilterBar";
 
 const CATEGORICAL_COLORS = [
@@ -45,12 +45,15 @@ const PAYMENT_METHOD_COLORS: Record<string, string> = {
 export default async function AdminOverviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
 }) {
   const admin = await getCurrentAdmin();
-  const { range: rangeParam } = await searchParams;
-  const range = parseRange(rangeParam);
-  const from = rangeFromDate(range);
+  const params = await searchParams;
+  const range = parseRange(params.range);
+  const isCustom = range === "custom";
+  const customRange = isCustom ? resolveCustomRange(params.from, params.to) : null;
+  const from = isCustom ? customRange!.from : rangeFromDate(range);
+  const to = isCustom ? customRange!.to : null;
 
   const [
     studentCount,
@@ -67,17 +70,21 @@ export default async function AdminOverviewPage({
     countStudents(),
     countPermits(),
     listAdmins(),
-    permitsIssuedInRange(from),
-    totalRevenue(from),
-    getTotalExpenses(from),
-    getPermitStatusBreakdown(from),
-    getPermitsByIssuer(from),
-    getPaymentMethodBreakdown(from),
+    permitsIssuedInRange(from, to),
+    totalRevenue(from, to),
+    getTotalExpenses(from, to),
+    getPermitStatusBreakdown(from, to),
+    getPermitsByIssuer(from, to),
+    getPaymentMethodBreakdown(from, to),
     listAuditLogs({ limit: 6, excludeSuperAdminActors: admin?.role !== "super_admin" }),
   ]);
 
   const activeAdmins = admins.filter((a) => a.active).length;
   const netRevenue = parseFloat(grossRevenue) - parseFloat(expenseTotal);
+  const rangeCaption =
+    isCustom && (params.from || params.to)
+      ? `${params.from ?? "earliest"} – ${params.to ?? "today"}`
+      : rangeLabel(range);
 
   const statusData: DonutSegment[] = [
     { key: "active", label: "Active", value: statusBreakdown.active, color: "#22c55e" },
@@ -117,14 +124,16 @@ export default async function AdminOverviewPage({
             options: RANGE_OPTIONS.map((r) => ({ value: r.value, label: r.label })),
           },
         ]}
+        extraParams={{ from: params.from, to: params.to }}
+        dateRange={{ visible: isCustom, from: params.from ?? "", to: params.to ?? "" }}
       />
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard icon={Users} label="Total Students" value={studentCount} />
-        <StatCard icon={IdCard} label={`Permits Issued (${rangeLabel(range)})`} value={permitCount} />
+        <StatCard icon={IdCard} label={`Permits Issued (${rangeCaption})`} value={permitCount} />
         <StatCard
           icon={CircleDollarSign}
-          label={`Net Revenue (${rangeLabel(range)})`}
+          label={`Net Revenue (${rangeCaption})`}
           value={formatCurrency(netRevenue)}
           sublabel={
             parseFloat(expenseTotal) > 0
@@ -138,7 +147,7 @@ export default async function AdminOverviewPage({
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-6 ring-1 ring-black/5 dark:ring-white/10 lg:col-span-2">
           <h2 className="text-sm font-bold tracking-wide text-neutral-400 dark:text-neutral-500">
-            PERMITS ISSUED — {rangeLabel(range).toUpperCase()}
+            PERMITS ISSUED — {rangeCaption.toUpperCase()}
           </h2>
           <div className="mt-5">
             <PermitsChart data={chartData} />
