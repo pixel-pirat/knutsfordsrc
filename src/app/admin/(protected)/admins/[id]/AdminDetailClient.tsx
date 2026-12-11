@@ -18,6 +18,8 @@ import { formatCurrency, getPermitStatus, permitStatusBadge, paymentFulfilmentBa
 import { AdminDialog, type AdminRow } from "../AdminDialog";
 import { PermitDialog } from "../../permits/PermitDialog";
 import { BarBreakdown, type BarSegment } from "@/components/admin/BarBreakdown";
+import { AnalyticsFilterBar } from "@/components/admin/AnalyticsFilterBar";
+import { RANGE_OPTIONS, type RangeValue } from "@/lib/analyticsRange";
 
 type PermitRow = {
   id: string;
@@ -60,6 +62,11 @@ export function AdminDetailClient({
   activatedPermits,
   activatedTotal,
   activatedPage,
+  range,
+  isCustom,
+  rangeCaption,
+  fromParam,
+  toParam,
 }: {
   admin: AdminRow;
   stats: Stats;
@@ -70,6 +77,11 @@ export function AdminDetailClient({
   activatedPermits: PermitRow[];
   activatedTotal: number;
   activatedPage: number;
+  range: RangeValue;
+  isCustom: boolean;
+  rangeCaption: string;
+  fromParam: string;
+  toParam: string;
 }) {
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
@@ -85,6 +97,9 @@ export function AdminDetailClient({
     const params = new URLSearchParams();
     if (nextIssuedPage > 1) params.set("issuedPage", String(nextIssuedPage));
     if (nextActivatedPage > 1) params.set("activatedPage", String(nextActivatedPage));
+    if (range !== "30d") params.set("range", range);
+    if (fromParam) params.set("from", fromParam);
+    if (toParam) params.set("to", toParam);
     const qs = params.toString();
     return qs ? `/admin/admins/${admin.id}?${qs}` : `/admin/admins/${admin.id}`;
   }
@@ -141,20 +156,42 @@ export function AdminDetailClient({
         )}
       </div>
 
+      <div className="mt-5">
+        <AnalyticsFilterBar
+          basePath={`/admin/admins/${admin.id}`}
+          fields={[
+            {
+              key: "range",
+              label: "Range",
+              value: range,
+              options: RANGE_OPTIONS.map((r) => ({ value: r.value, label: r.label })),
+            },
+          ]}
+          extraParams={{ from: fromParam, to: toParam }}
+          dateRange={{ visible: isCustom, from: fromParam, to: toParam }}
+        />
+      </div>
+
       <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-5 ring-1 ring-black/5 dark:ring-white/10">
           <p className="text-2xl font-extrabold text-ink dark:text-neutral-100">{stats.issuedCount}</p>
-          <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">Permits Created</p>
+          <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">
+            Permits Created ({rangeCaption})
+          </p>
         </div>
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-5 ring-1 ring-black/5 dark:ring-white/10">
           <p className="text-2xl font-extrabold text-ink dark:text-neutral-100">
             {formatCurrency(stats.issuedRevenue)}
           </p>
-          <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">Revenue Collected</p>
+          <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">
+            Revenue Collected ({rangeCaption})
+          </p>
         </div>
         <div className="rounded-2xl bg-white dark:bg-neutral-900 p-5 ring-1 ring-black/5 dark:ring-white/10">
           <p className="text-2xl font-extrabold text-ink dark:text-neutral-100">{stats.activatedCount}</p>
-          <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">Permits Activated</p>
+          <p className="mt-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">
+            Permits Activated ({rangeCaption})
+          </p>
         </div>
       </div>
 
@@ -163,7 +200,7 @@ export function AdminDetailClient({
           PAYMENT METHODS
         </h2>
         <p className="mt-0.5 text-xs text-neutral-400 dark:text-neutral-500">
-          Breakdown of permits this admin created, by how they were paid
+          Breakdown of permits this admin created, by how they were paid ({rangeCaption})
         </p>
         <div className="mt-4">
           <BarBreakdown data={paymentMethodData} formatSecondary={(d) => formatCurrency(d.revenue)} />

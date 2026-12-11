@@ -9,6 +9,7 @@ import {
 } from "@/db/adminQueries";
 import { AccessRestricted } from "@/components/admin/AccessRestricted";
 import { PAGE_SIZE, parsePage } from "@/lib/pagination";
+import { parseRange, rangeFromDate, rangeLabel, resolveCustomRange } from "@/lib/analyticsRange";
 import { AdminDetailClient } from "./AdminDetailClient";
 
 export default async function AdminDetailPage({
@@ -16,7 +17,13 @@ export default async function AdminDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ issuedPage?: string; activatedPage?: string }>;
+  searchParams: Promise<{
+    issuedPage?: string;
+    activatedPage?: string;
+    range?: string;
+    from?: string;
+    to?: string;
+  }>;
 }) {
   const admin = await getCurrentAdmin();
   if (!admin || admin.role !== "super_admin") {
@@ -24,9 +31,24 @@ export default async function AdminDetailPage({
   }
 
   const { id } = await params;
-  const { issuedPage: issuedPageParam, activatedPage: activatedPageParam } = await searchParams;
+  const {
+    issuedPage: issuedPageParam,
+    activatedPage: activatedPageParam,
+    range: rangeParam,
+    from: fromParam,
+    to: toParam,
+  } = await searchParams;
   const issuedPage = parsePage(issuedPageParam);
   const activatedPage = parsePage(activatedPageParam);
+  const range = parseRange(rangeParam);
+  const isCustom = range === "custom";
+  const customRange = isCustom ? resolveCustomRange(fromParam, toParam) : null;
+  const from = isCustom ? customRange!.from : rangeFromDate(range);
+  const to = isCustom ? customRange!.to : null;
+  const rangeCaption =
+    isCustom && (fromParam || toParam)
+      ? `${fromParam ?? "earliest"} – ${toParam ?? "today"}`
+      : rangeLabel(range);
 
   const target = await getAdminById(id);
   if (!target) {
@@ -42,12 +64,26 @@ export default async function AdminDetailPage({
 
   const [stats, issuedPermits, issuedTotal, activatedPermits, activatedTotal, paymentMethodBreakdown] =
     await Promise.all([
-      getAdminPermitStats(id),
-      listPermitsByAdmin({ adminId: id, role: "issuer", limit: PAGE_SIZE, offset: (issuedPage - 1) * PAGE_SIZE }),
-      countPermitsByAdmin(id, "issuer"),
-      listPermitsByAdmin({ adminId: id, role: "activator", limit: PAGE_SIZE, offset: (activatedPage - 1) * PAGE_SIZE }),
-      countPermitsByAdmin(id, "activator"),
-      getPaymentMethodBreakdownByAdmin(id),
+      getAdminPermitStats(id, from, to),
+      listPermitsByAdmin({
+        adminId: id,
+        role: "issuer",
+        limit: PAGE_SIZE,
+        offset: (issuedPage - 1) * PAGE_SIZE,
+        from,
+        to,
+      }),
+      countPermitsByAdmin(id, "issuer", from, to),
+      listPermitsByAdmin({
+        adminId: id,
+        role: "activator",
+        limit: PAGE_SIZE,
+        offset: (activatedPage - 1) * PAGE_SIZE,
+        from,
+        to,
+      }),
+      countPermitsByAdmin(id, "activator", from, to),
+      getPaymentMethodBreakdownByAdmin(id, from, to),
     ]);
 
   function serializePermit(p: (typeof issuedPermits)[number]) {
@@ -86,6 +122,11 @@ export default async function AdminDetailPage({
       activatedPermits={activatedPermits.map(serializePermit)}
       activatedTotal={activatedTotal}
       activatedPage={activatedPage}
+      range={range}
+      isCustom={isCustom}
+      rangeCaption={rangeCaption}
+      fromParam={fromParam ?? ""}
+      toParam={toParam ?? ""}
     />
   );
 }

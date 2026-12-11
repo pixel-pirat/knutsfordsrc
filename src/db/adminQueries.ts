@@ -403,7 +403,14 @@ export async function getPaymentMethodBreakdown(from: Date | null = null, to: Da
   return rows;
 }
 
-export async function getPaymentMethodBreakdownByAdmin(adminId: string) {
+export async function getPaymentMethodBreakdownByAdmin(
+  adminId: string,
+  from: Date | null = null,
+  to: Date | null = null
+) {
+  const conditions = [eq(permits.issuedBy, adminId)];
+  if (from) conditions.push(sql`${permits.issuedAt} >= ${from}`);
+  if (to) conditions.push(sql`${permits.issuedAt} <= ${to}`);
   const rows = await db
     .select({
       method: sql<string>`COALESCE(${permits.paymentMethod}, 'Unspecified')`,
@@ -411,7 +418,7 @@ export async function getPaymentMethodBreakdownByAdmin(adminId: string) {
       revenue: sql<string>`COALESCE(SUM(${permits.amount}), 0)::text`,
     })
     .from(permits)
-    .where(eq(permits.issuedBy, adminId))
+    .where(and(...conditions))
     .groupBy(sql`COALESCE(${permits.paymentMethod}, 'Unspecified')`)
     .orderBy(desc(sql`count(*)`));
   return rows;
@@ -550,17 +557,24 @@ export function listPermitsByAdmin({
   role,
   limit = 50,
   offset = 0,
+  from = null,
+  to = null,
 }: {
   adminId: string;
   role: PermitAdminRole;
   limit?: number;
   offset?: number;
+  from?: Date | null;
+  to?: Date | null;
 }) {
   const column = role === "issuer" ? permits.issuedBy : permits.activatedBy;
-  const orderColumn = role === "issuer" ? permits.issuedAt : permits.activatedAt;
+  const dateColumn = role === "issuer" ? permits.issuedAt : permits.activatedAt;
+  const conditions = [eq(column, adminId)];
+  if (from) conditions.push(sql`${dateColumn} >= ${from}`);
+  if (to) conditions.push(sql`${dateColumn} <= ${to}`);
   return db.query.permits.findMany({
-    where: eq(column, adminId),
-    orderBy: desc(orderColumn),
+    where: and(...conditions),
+    orderBy: desc(dateColumn),
     limit,
     offset,
     with: {
@@ -573,21 +587,43 @@ export function listPermitsByAdmin({
   });
 }
 
-export async function countPermitsByAdmin(adminId: string, role: PermitAdminRole) {
+export async function countPermitsByAdmin(
+  adminId: string,
+  role: PermitAdminRole,
+  from: Date | null = null,
+  to: Date | null = null
+) {
   const column = role === "issuer" ? permits.issuedBy : permits.activatedBy;
+  const dateColumn = role === "issuer" ? permits.issuedAt : permits.activatedAt;
+  const conditions = [eq(column, adminId)];
+  if (from) conditions.push(sql`${dateColumn} >= ${from}`);
+  if (to) conditions.push(sql`${dateColumn} <= ${to}`);
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(permits)
-    .where(eq(column, adminId));
+    .where(and(...conditions));
   return row?.count ?? 0;
 }
 
-export async function getAdminPermitStats(adminId: string) {
+function dateRangeOrTrue(column: typeof permits.issuedAt | typeof permits.activatedAt, from: Date | null, to: Date | null) {
+  const conditions = [];
+  if (from) conditions.push(sql`${column} >= ${from}`);
+  if (to) conditions.push(sql`${column} <= ${to}`);
+  return conditions.length > 0 ? and(...conditions) : sql`true`;
+}
+
+export async function getAdminPermitStats(
+  adminId: string,
+  from: Date | null = null,
+  to: Date | null = null
+) {
+  const issuedDateCond = dateRangeOrTrue(permits.issuedAt, from, to);
+  const activatedDateCond = dateRangeOrTrue(permits.activatedAt, from, to);
   const [row] = await db
     .select({
-      issuedCount: sql<number>`count(*) FILTER (WHERE ${permits.issuedBy} = ${adminId})::int`,
-      issuedRevenue: sql<string>`COALESCE(SUM(${permits.amount}) FILTER (WHERE ${permits.issuedBy} = ${adminId}), 0)::text`,
-      activatedCount: sql<number>`count(*) FILTER (WHERE ${permits.activatedBy} = ${adminId})::int`,
+      issuedCount: sql<number>`count(*) FILTER (WHERE ${permits.issuedBy} = ${adminId} AND ${issuedDateCond})::int`,
+      issuedRevenue: sql<string>`COALESCE(SUM(${permits.amount}) FILTER (WHERE ${permits.issuedBy} = ${adminId} AND ${issuedDateCond}), 0)::text`,
+      activatedCount: sql<number>`count(*) FILTER (WHERE ${permits.activatedBy} = ${adminId} AND ${activatedDateCond})::int`,
     })
     .from(permits)
     .where(or(eq(permits.issuedBy, adminId), eq(permits.activatedBy, adminId)));
